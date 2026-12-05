@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent !important;
+    font-family: "Segoe UI", Tahoma, sans-serif;
+  }
+
+  #stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  /* Reserved top bubble area so it NEVER covers Zayn's head */
+  #bubble-zone {
+    width: 100%;
+    height: 108px;
+    padding: 6px 12px 2px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 25;
+  }
+
+  #bubble-wrap {
+    position: relative;
+    max-width: 332px;
+    opacity: 0;
+    transform: translateY(8px) scale(0.95);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    pointer-events: none;
+  }
+  #bubble-wrap.visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+  }
+
+  #speech-bubble {
+    position: relative;
+    background: rgba(15, 23, 42, 0.94);
+    border: 1px solid rgba(56, 189, 248, 0.60);
+    color: #F8FAFC;
+    border-radius: 16px;
+    padding: 9px 16px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    max-height: 88px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    text-align: right;
+    box-shadow: 0 10px 28px rgba(2, 6, 23, 0.62);
+    backdrop-filter: blur(12px);
+  }
+  #bubble-wrap::after {
+    content: "";
+    position: absolute;
+    bottom: -6px;
+    left: 50%;
+    transform: translateX(-50%) rotate(45deg);
+    width: 11px;
+    height: 11px;
+    background: rgba(15, 23, 42, 0.94);
+    border-right: 1px solid rgba(56, 189, 248, 0.60);
+    border-bottom: 1px solid rgba(56, 189, 248, 0.60);
+  }
+
+  #bubble-perm-btn {
+    display: none;
+    margin-top: 6px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 999px;
+    border: 1px solid #38BDF8;
+    background: rgba(2, 132, 199, 0.92);
+    color: #FFFFFF;
+    cursor: pointer;
+  }
+  #bubble-perm-btn.visible { display: inline-block; }
+
+  #character-area {
+    position: relative;
+    width: 100%;
+    flex: 1;
+    min-height: 240px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+  }
+  #character-area:active { cursor: grabbing; }
+
+  /* Subtle ambient glow behind the 3D robot */
+  #halo {
+    position: absolute;
+    bottom: 24px;
+    width: 210px;
+    height: 210px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.24) 0%, rgba(37, 99, 235, 0.09) 55%, rgba(0, 0, 0, 0) 74%);
+    filter: blur(10px);
+    pointer-events: none;
+    transition: background 0.3s ease, transform 0.25s ease;
+    z-index: 1;
+  }
+  #halo.listening {
+    background: radial-gradient(circle, rgba(239, 68, 68, 0.34) 0%, rgba(239, 68, 68, 0.12) 55%, rgba(0, 0, 0, 0) 74%);
+    transform: scale(1.1);
+  }
+  #halo.speaking {
+    background: radial-gradient(circle, rgba(16, 185, 129, 0.32) 0%, rgba(56, 189, 248, 0.16) 55%, rgba(0, 0, 0, 0) 74%);
+    transform: scale(1.08);
+  }
+  #halo.thinking {
+    background: radial-gradient(circle, rgba(168, 85, 247, 0.32) 0%, rgba(99, 102, 241, 0.14) 55%, rgba(0, 0, 0, 0) 74%);
+    transform: scale(1.06);
+  }
+
+  /* Pedestal ring */
+  #pedestal-ring {
+    position: absolute;
+    bottom: 8px;
+    width: 156px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(56, 189, 248, 0.45);
+    background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.16) 0%, rgba(15, 23, 42, 0.0) 72%);
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.35), inset 0 0 10px rgba(56, 189, 248, 0.18);
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  #robot-canvas-wrap {
+    position: relative;
+    width: 260px;
+    height: 256px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+  }
+  #robot-canvas-wrap canvas {
+    width: 260px !important;
+    height: 256px !important;
+    display: block;
+    pointer-events: none;
+  }
+
+  #status-pill {
+    position: absolute;
+    bottom: 43px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.90);
+    border: 1px solid rgba(56, 189, 248, 0.50);
+    color: #BAE6FD;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 3px 11px;
+    border-radius: 999px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease, border-color 0.2s ease;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(2, 6, 23, 0.55);
+    z-index: 22;
+  }
+  #status-pill.visible { opacity: 1; }
+  #status-pill.wake { border-color: rgba(34, 197, 94, 0.68); color: #BBF7D0; }
+  #status-pill.active { border-color: rgba(239, 68, 68, 0.85); color: #FECACA; }
+
+  #dock {
+    width: 330px;
+    margin-bottom: 6px;
+    padding: 5px 7px;
+    background: rgba(15, 23, 42, 0.93);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    border-radius: 999px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    box-shadow: 0 8px 24px rgba(2, 6, 23, 0.62);
+    opacity: 0.96;
+    transition: opacity 0.2s ease, border-color 0.2s ease;
+    z-index: 25;
+  }
+  #dock:hover, #dock:focus-within {
+    opacity: 1;
+    border-color: #38BDF8;
+  }
+
+  #cmd-input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #F8FAFC;
+    font-size: 12px;
+    padding: 4px 6px;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  #cmd-input::placeholder { color: #94A3B8; }
+
+  .hud-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(30, 41, 59, 0.92);
+    color: #E2E8F0;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+  }
+  .hud-btn:hover {
+    background: #0284C7;
+    border-color: #38BDF8;
+    transform: scale(1.08);
+  }
+  .hud-btn.active {
+    background: #0284C7;
+    border-color: #38BDF8;
+    color: #FFF;
+  }
+  .hud-btn.wake-on {
+    background: rgba(16, 185, 129, 0.92);
+    border-color: #34D399;
+    color: #FFF;
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.4);
+  }
+  .hud-btn.recording {
+    background: #DC2626;
+    border-color: #FCA5A5;
+    color: #FFF;
+    animation: pulseMic 0.8s infinite;
+  }
+  @keyframes pulseMic {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.75); }
+    50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bubble-zone">
+    <div id="bubble-wrap">
+      <div id="speech-bubble">
+        <div id="bubble-text"></div>
+        <button id="bubble-perm-btn" type="button">فتح إعدادات المايكروفون</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="character-area" title="اسحب لتحريك زين • كليك يمين للخيارات">
+    <div id="halo"></div>
+    <div id="pedestal-ring"></div>
+    <div id="robot-canvas-wrap"></div>
+  </div>
+
+  <div id="status-pill" class="visible wake">🟢 قُل "يا زين"</div>
+
+  <div id="dock">
+    <button id="btn-mic" class="hud-btn wake-on" title="نداء تلقائي (يا زين) / تحدث الآن">🎙</button>
+    <input id="cmd-input" type="text" placeholder='قُل "يا زين" أو اكتب أمرك...' autocomplete="off" />
+    <button id="btn-speak" class="hud-btn active" title="تفعيل/كتم الصوت">🔊</button>
+    <button id="btn-roam" class="hud-btn active" title="الحركة على الشاشة">🚶</button>
+    <button id="btn-chat" class="hud-btn" title="نافذة المحادثة">💬</button>
+  </div>
+</div>
+
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script src="three.min.js"></script>
+<script>
+(function () {
+  var qtBridge = null;
+  if (typeof QWebChannel !== "undefined" && typeof qt !== "undefined" && qt.webChannelTransport) {
+    new QWebChannel(qt.webChannelTransport, function (channel) {
+      qtBridge = channel.objects.magiBridge;
+    });
+  }
+
+  var characterArea = document.getElementById("character-area");
+  var haloEl = document.getElementById("halo");
+  var robotWrap = document.getElementById("robot-canvas-wrap");
+  var statusPill = document.getElementById("status-pill");
+  var bubbleWrap = document.getElementById("bubble-wrap");
+  var bubbleText = document.getElementById("bubble-text");
+  var permBtn = document.getElementById("bubble-perm-btn");
+  var cmdInput = document.getElementById("cmd-input");
+  var btnMic = document.getElementById("btn-mic");
+  var btnSpeak = document.getElementById("btn-speak");
+  var btnRoam = document.getElementById("btn-roam");
+  var btnChat = document.getElementById("btn-chat");
+
+  var state = {
+    mode: "idle",
+    listenMode: "wake",
+    speaking: false,
+    speakLevel: 0,
+    micLevel: 0,
+    walking: false,
+    walkDirX: 0,
+    pointerX: 0,
+    pointerY: 0,
+    dragging: false,
+    lastDragX: 0,
+    lastDragY: 0,
+    modelType: "zayn"
+  };
+
+  var bubbleTimer = null;
+
+  function updateVisualState() {
+    haloEl.className = "";
+    if (state.mode === "listening") {
+      haloEl.classList.add("listening");
+    } else if (state.speaking) {
+      haloEl.classList.add("speaking");
+    } else if (state.mode === "thinking" || state.mode === "executing" || state.mode === "transcribing" || state.mode === "running") {
+      haloEl.classList.add("thinking");
+    }
+  }
+
+  function updateStatusPill() {
+    statusPill.className = "visible";
+    if (state.mode === "listening") {
+      statusPill.textContent = "🔴 سامعك… اتكلم";
+      statusPill.classList.add("active");
+    } else if (state.mode === "thinking" || state.mode === "executing" || state.mode === "transcribing" || state.mode === "running") {
+      statusPill.textContent = "⚡ جاري التنفيذ…";
+    } else if (state.speaking) {
+      statusPill.textContent = "🔊 زين بيتكلم…";
+    } else if (state.listenMode === "wake") {
+      statusPill.textContent = "🟢 قُل \"يا زين\"";
+      statusPill.classList.add("wake");
+    } else if (state.listenMode === "active") {
+      statusPill.textContent = "🔴 مستعد للأمر…";
+      statusPill.classList.add("active");
+    } else {
+      statusPill.textContent = "💤 اضغط 🎙 للحديث";
+    }
+  }
+
+  // ---- True 3D Three.js Portfolio Robot Engine ----
+  function initThreeRobot() {
+    if (typeof THREE === "undefined") return false;
+    var width = 260;
+    var height = 256;
+    var renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "high-performance" });
+    } catch (e) {
+      return false;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(width, height);
+    if ("outputEncoding" in renderer && THREE.sRGBEncoding) {
+      renderer.outputEncoding = THREE.sRGBEncoding;
+    }
+    robotWrap.innerHTML = "";
+    robotWrap.appendChild(renderer.domElement);
+
+    var scene = new THREE.Scene();
+    var camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 40);
+    camera.position.set(0, 0.08, 4.9);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.90));
+
+    var keyLight = new THREE.DirectionalLight(0xffffff, 0.98);
+    keyLight.position.set(2.8, 4.4, 4.0);
+    scene.add(keyLight);
+
+    var blueRim = new THREE.PointLight(0x38bdf8, 1.45, 12);
+    blueRim.position.set(-2.8, 1.4, 2.8);
+    scene.add(blueRim);
+
+    var indigoRim = new THREE.PointLight(0x6366f1, 0.95, 10);
+    indigoRim.position.set(2.8, -0.8, 2.2);
+    scene.add(indigoRim);
+
+    var porcelainMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.20, metalness: 0.10 });
+    var navyMat = new THREE.MeshStandardMaterial({ color: 0x0a2540, roughness: 0.28, metalness: 0.34 });
+    var visorMat = new THREE.MeshStandardMaterial({ color: 0x06182c, roughness: 0.08, metalness: 0.48 });
+    var cobaltMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.26, metalness: 0.25 });
+    var glowEyeMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 1.30,
+      roughness: 0.15
+    });
+    var glowEmeraldMat = new THREE.MeshStandardMaterial({
+      color: 0x10b981,
+      emissive: 0x10b981,
+      emissiveIntensity: 1.20,
+      roughness: 0.20
+    });
+    var whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+    var mascotRoot = new THREE.Group();
+    scene.add(mascotRoot);
+
+    var floatGroup = new THREE.Group();
+    mascotRoot.add(floatGroup);
+
+    // Head
+    var headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.34, 0);
+    floatGroup.add(headGroup);
+
+    var headShell = new THREE.Mesh(new THREE.SphereGeometry(0.62, 32, 24), porcelainMat);
+    headShell.scale.set(1.12, 0.94, 0.95);
+    headGroup.add(headShell);
+
+    var visor = new THREE.Mesh(new THREE.SphereGeometry(0.55, 28, 20), visorMat);
+    visor.scale.set(1.06, 0.66, 0.56);
+    visor.position.set(0, -0.02, 0.35);
+    headGroup.add(visor);
+
+    var eyeGeo = new THREE.SphereGeometry(0.082, 16, 16);
+    var leftEye = new THREE.Mesh(eyeGeo, glowEyeMat);
+    leftEye.scale.set(0.88, 1.32, 0.45);
+    leftEye.position.set(-0.2, 0.02, 0.63);
+    headGroup.add(leftEye);
+
+    var rightEye = new THREE.Mesh(eyeGeo, glowEyeMat);
+    rightEye.scale.set(0.88, 1.32, 0.45);
+    rightEye.position.set(0.2, 0.02, 0.63);
+    headGroup.add(rightEye);
+
+    var glintGeo = new THREE.SphereGeometry(0.024, 10, 10);
+    var leftGlint = new THREE.Mesh(glintGeo, whiteMat);
+    leftGlint.position.set(-0.18, 0.06, 0.665);
+    headGroup.add(leftGlint);
+
+    var rightGlint = new THREE.Mesh(glintGeo, whiteMat);
+    rightGlint.position.set(0.22, 0.06, 0.665);
+    headGroup.add(rightGlint);
+
+    var voiceBar = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.036, 0.04), glowEmeraldMat);
+    voiceBar.position.set(0, -0.16, 0.62);
+    headGroup.add(voiceBar);
+
+    var earGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.11, 20);
+    var leftEar = new THREE.Mesh(earGeo, cobaltMat);
+    leftEar.rotation.z = Math.PI / 2;
+    leftEar.position.set(-0.69, 0.0, 0);
+    headGroup.add(leftEar);
+
+    var rightEar = new THREE.Mesh(earGeo, cobaltMat);
+    rightEar.rotation.z = Math.PI / 2;
+    rightEar.position.set(0.69, 0.0, 0);
+    headGroup.add(rightEar);
+
+    var headband = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.042, 12, 32, Math.PI), navyMat);
+    headband.position.set(0, 0.02, 0);
+    headGroup.add(headband);
+
+    var antennaStem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.25, 12), navyMat);
+    antennaStem.position.set(0, 0.72, -0.02);
+    headGroup.add(antennaStem);
+
+    var antennaOrb = new THREE.Mesh(new THREE.SphereGeometry(0.082, 16, 16), glowEmeraldMat);
+    antennaOrb.position.set(0, 0.87, -0.02);
+    headGroup.add(antennaOrb);
+
+    // Torso
+    var torsoGroup = new THREE.Group();
+    torsoGroup.position.set(0, -0.56, 0);
+    floatGroup.add(torsoGroup);
+
+    var torsoShell = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 20), navyMat);
+    torsoShell.scale.set(0.94, 1.04, 0.86);
+    torsoGroup.add(torsoShell);
+
+    var collar = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.035, 10, 24), porcelainMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0, 0.31, 0);
+    torsoGroup.add(collar);
+
+    var coreRing = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.024, 10, 24), glowEyeMat);
+    coreRing.position.set(0, 0.04, 0.35);
+    torsoGroup.add(coreRing);
+
+    // Floating Hands
+    var handGeo = new THREE.SphereGeometry(0.145, 18, 16);
+    var leftHand = new THREE.Mesh(handGeo, porcelainMat);
+    leftHand.scale.set(0.95, 1.15, 0.9);
+    leftHand.position.set(-0.66, -0.52, 0.2);
+    floatGroup.add(leftHand);
+
+    var rightHand = new THREE.Mesh(handGeo, porcelainMat);
+    rightHand.scale.set(0.95, 1.15, 0.9);
+    rightHand.position.set(0.66, -0.52, 0.2);
+    floatGroup.add(rightHand);
+
+    var shadowMat = new THREE.MeshBasicMaterial({ color: 0x0a2540, transparent: true, opacity: 0.22 });
+    var shadowDisc = new THREE.Mesh(new THREE.CircleGeometry(0.54, 24), shadowMat);
+    shadowDisc.rotation.x = -Math.PI / 2;
+    shadowDisc.position.set(0, -1.24, 0);
+    mascotRoot.add(shadowDisc);
+
+    var nextBlinkAt = 2.4;
+    var clock = new THREE.Clock();
+
+    function animate() {
+      var elapsed = clock.getElapsedTime();
+      var isThinking = (state.mode === "thinking" || state.mode === "executing" || state.mode === "transcribing" || state.mode === "running");
+      var isListening = (state.mode === "listening");
+
+      // Accent color by state
+      var targetEyeHex = 0x38bdf8;
+      var targetOrbHex = 0x10b981;
+      if (isListening) {
+        targetEyeHex = 0xf87171;
+        targetOrbHex = 0xef4444;
+      } else if (isThinking) {
+        targetEyeHex = 0xc084fc;
+        targetOrbHex = 0xa855f7;
+      } else if (state.speaking) {
+        targetEyeHex = 0x38bdf8;
+        targetOrbHex = 0x34d399;
+      }
+      glowEyeMat.color.setHex(targetEyeHex);
+      glowEyeMat.emissive.setHex(targetEyeHex);
+      glowEmeraldMat.color.setHex(targetOrbHex);
+      glowEmeraldMat.emissive.setHex(targetOrbHex);
+
+      // Levitation bob
+      var bobSpeed = state.walking ? 4.2 : 2.3;
+      var bobAmp = state.walking ? 0.095 : 0.075;
+      var bob = Math.sin(elapsed * bobSpeed) * bobAmp;
+      floatGroup.position.y = bob;
+      var sScale = 1 - bob * 1.3;
+      shadowDisc.scale.set(sScale, sScale, 1);
+
+      // Smooth banking when walking (no jarring flip!)
+      var targetBankZ = state.walking ? (-state.walkDirX * 0.16) : 0;
+      var targetTurnY = state.walking ? (state.walkDirX * 0.24) : 0;
+      mascotRoot.rotation.z += (targetBankZ - mascotRoot.rotation.z) * 0.10;
+      mascotRoot.rotation.y += (targetTurnY - mascotRoot.rotation.y) * 0.08;
+
+      // Head tracking + expressive pose
+      var talkBob = state.speaking ? Math.sin(elapsed * 8.5) * 0.055 : 0;
+      var thinkTiltZ = isThinking ? 0.14 : (isListening ? -0.06 : 0);
+      var targetHeadY = state.pointerX * 0.36 + (state.walking ? state.walkDirX * 0.15 : 0);
+      var targetHeadX = state.pointerY * 0.20 + talkBob + (isListening ? -0.06 : 0);
+      headGroup.rotation.y += (targetHeadY - headGroup.rotation.y) * 0.10;
+      headGroup.rotation.x += (targetHeadX - headGroup.rotation.x) * 0.10;
+      headGroup.rotation.z += (thinkTiltZ - headGroup.rotation.z) * 0.10;
+      torsoGroup.rotation.y += (targetHeadY * 0.42 - torsoGroup.rotation.y) * 0.08;
+
+      // Eye tracking
+      var eyeOffX = state.pointerX * 0.032;
+      var eyeOffY = -state.pointerY * 0.022;
+      leftEye.position.x = -0.2 + eyeOffX;
+      rightEye.position.x = 0.2 + eyeOffX;
+      leftEye.position.y = 0.02 + eyeOffY;
+      rightEye.position.y = 0.02 + eyeOffY;
+      leftGlint.position.x = -0.18 + eyeOffX;
+      rightGlint.position.x = 0.22 + eyeOffX;
+      leftGlint.position.y = 0.06 + eyeOffY;
+      rightGlint.position.y = 0.06 + eyeOffY;
+
+      // Natural blinking
+      var eyeScaleY = isListening ? 1.44 : 1.32;
+      if (elapsed > nextBlinkAt) {
+        var blinkPhase = elapsed - nextBlinkAt;
+        if (blinkPhase < 0.14) {
+          eyeScaleY = 0.12;
+        } else {
+          nextBlinkAt = elapsed + 2.6 + Math.random() * 2.5;
+        }
+      }
+      leftEye.scale.y += (eyeScaleY - leftEye.scale.y) * 0.35;
+      rightEye.scale.y += (eyeScaleY - rightEye.scale.y) * 0.35;
+      leftGlint.visible = leftEye.scale.y > 0.45;
+      rightGlint.visible = rightEye.scale.y > 0.45;
+
+      // Reactive Voice Bar Lip-Sync
+      if (state.speaking) {
+        var lvl = Math.max(0.18, state.speakLevel);
+        voiceBar.scale.x = 1.05 + lvl * 0.9 + Math.abs(Math.sin(elapsed * 14)) * 0.35;
+        voiceBar.scale.y = 1.15 + lvl * 2.1 + Math.abs(Math.cos(elapsed * 18)) * 0.6;
+      } else if (isListening) {
+        var mlvl = Math.max(0.05, state.micLevel);
+        voiceBar.scale.x = 0.95 + mlvl * 0.7;
+        voiceBar.scale.y = 0.85 + mlvl * 1.4;
+      } else {
+        voiceBar.scale.x += (0.85 - voiceBar.scale.x) * 0.15;
+        voiceBar.scale.y += (0.70 - voiceBar.scale.y) * 0.15;
+      }
+
+      // Expressive Hand Gestures
+      if (isThinking) {
+        // Right hand up near chin
+        rightHand.position.x += (0.36 - rightHand.position.x) * 0.12;
+        rightHand.position.y += (-0.08 + Math.sin(elapsed * 3.0) * 0.04 - rightHand.position.y) * 0.12;
+        rightHand.position.z += (0.58 - rightHand.position.z) * 0.12;
+        leftHand.position.x += (-0.64 - leftHand.position.x) * 0.1;
+        leftHand.position.y += (-0.54 + Math.sin(elapsed * 2.2) * 0.04 - leftHand.position.y) * 0.1;
+      } else if (state.speaking) {
+        rightHand.position.x += (0.74 - rightHand.position.x) * 0.14;
+        rightHand.position.y += (-0.22 + Math.sin(elapsed * 6.5) * 0.12 - rightHand.position.y) * 0.16;
+        rightHand.position.z += (0.42 - rightHand.position.z) * 0.14;
+        leftHand.position.x += (-0.72 - leftHand.position.x) * 0.12;
+        leftHand.position.y += (-0.36 + Math.cos(elapsed * 5.2) * 0.09 - leftHand.position.y) * 0.14;
+      } else if (isListening) {
+        rightHand.position.x += (0.72 - rightHand.position.x) * 0.12;
+        rightHand.position.y += (-0.38 + Math.sin(elapsed * 3.8) * 0.06 - rightHand.position.y) * 0.12;
+        rightHand.position.z += (0.34 - rightHand.position.z) * 0.12;
+        leftHand.position.x += (-0.72 - leftHand.position.x) * 0.12;
+        leftHand.position.y += (-0.38 + Math.sin(elapsed * 3.8 + 1.0) * 0.06 - leftHand.position.y) * 0.12;
+      } else {
+        rightHand.position.x += (0.66 - rightHand.position.x) * 0.10;
+        rightHand.position.y += (-0.52 + Math.sin(elapsed * 2.4 + 1.2) * 0.05 - rightHand.position.y) * 0.10;
+        rightHand.position.z += (0.20 - rightHand.position.z) * 0.10;
+        leftHand.position.x += (-0.66 - leftHand.position.x) * 0.10;
+        leftHand.position.y += (-0.52 + Math.sin(elapsed * 2.4 + 2.4) * 0.05 - leftHand.position.y) * 0.10;
+      }
+
+      // Chest core ring & antenna orb pulse
+      coreRing.rotation.z = isThinking ? elapsed * 2.8 : elapsed * 0.6;
+      var orbScale = 1 + Math.sin(elapsed * (isListening ? 8.0 : 3.6)) * 0.11;
+      antennaOrb.scale.setScalar(orbScale);
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+
+    animate();
+    return true;
+  }
+
+  if (!initThreeRobot()) {
+    robotWrap.innerHTML = '<div style="color:#38BDF8;font-size:48px;">🤖</div>';
+  }
+
+  // ---- Pointer Tracking & Dragging ----
+  window.addEventListener("pointermove", function (e) {
+    if (state.dragging && qtBridge) {
+      var dx = Math.round(e.screenX - state.lastDragX);
+      var dy = Math.round(e.screenY - state.lastDragY);
+      state.lastDragX = e.screenX;
+      state.lastDragY = e.screenY;
+      if (dx !== 0 || dy !== 0) {
+        qtBridge.dragMove(dx, dy);
+      }
+      return;
+    }
+    var rect = characterArea.getBoundingClientRect();
+    var cx = rect.left + rect.width / 2;
+    var cy = rect.top + rect.height / 2;
+    state.pointerX = Math.max(-1, Math.min(1, (e.clientX - cx) / 260));
+    state.pointerY = Math.max(-1, Math.min(1, (e.clientY - cy) / 260));
+  });
+
+  characterArea.addEventListener("pointerdown", function (e) {
+    if (e.button === 0) {
+      state.dragging = true;
+      state.lastDragX = e.screenX;
+      state.lastDragY = e.screenY;
+      if (qtBridge) qtBridge.setDragging(true);
+    }
+  });
+
+  window.addEventListener("pointerup", function () {
+    if (state.dragging) {
+      state.dragging = false;
+      if (qtBridge) qtBridge.setDragging(false);
+    }
+  });
+
+  characterArea.addEventListener("contextmenu", function (e) {
+    e.preventDefault();
+    if (qtBridge) qtBridge.showContextMenu(e.screenX, e.screenY);
+  });
+
+  // ---- HUD Controls ----
+  cmdInput.addEventListener("focus", function () {
+    if (qtBridge) qtBridge.setInputFocused(true);
+  });
+  cmdInput.addEventListener("blur", function () {
+    if (qtBridge) qtBridge.setInputFocused(false);
+  });
+  cmdInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      var val = (cmdInput.value || "").trim();
+      if (val && qtBridge) {
+        qtBridge.submitCommand(val);
+        cmdInput.value = "";
+      }
+    }
+  });
+
+  btnMic.addEventListener("click", function () {
+    if (qtBridge) qtBridge.toggleMic();
+  });
+  btnSpeak.addEventListener("click", function () {
+    if (qtBridge) qtBridge.toggleSpeak();
+  });
+  btnRoam.addEventListener("click", function () {
+    if (qtBridge) qtBridge.toggleRoaming();
+  });
+  btnChat.addEventListener("click", function () {
+    if (qtBridge) qtBridge.openOverlay();
+  });
+  permBtn.addEventListener("click", function () {
+    if (qtBridge) qtBridge.openMicSettings();
+  });
+
+  // ---- Public API Called from PySide6 ----
+  window.magiSetState = function (mode, detail, showPerm) {
+    state.mode = mode || "idle";
+    updateVisualState();
+    updateStatusPill();
+    if (detail && showPerm) {
+      window.magiShowBubble(detail, true, 9000);
+    }
+  };
+
+  window.magiSetListenMode = function (mode) {
+    state.listenMode = mode || "wake";
+    btnMic.classList.remove("wake-on", "recording");
+    if (state.listenMode === "wake") {
+      btnMic.classList.add("wake-on");
+    } else if (state.listenMode === "active") {
+      btnMic.classList.add("recording");
+    }
+    updateStatusPill();
+  };
+
+  window.magiSetSpeakState = function (speaking, text) {
+    state.speaking = !!speaking;
+    if (!state.speaking) state.speakLevel = 0;
+    updateVisualState();
+    updateStatusPill();
+    if (speaking && text) {
+      window.magiShowBubble(text, false, 8500);
+    }
+  };
+
+  window.magiSetSpeakLevel = function (level) {
+    state.speakLevel = Math.max(0, Math.min(1, Number(level) || 0));
+  };
+
+  window.magiSetMicLevel = function (level) {
+    state.micLevel = Math.max(0, Math.min(1, Number(level) || 0));
+  };
+
+  window.magiShowBubble = function (text, showPerm, durationMs) {
+    var clean = (text || "").trim();
+    if (!clean) {
+      bubbleWrap.classList.remove("visible");
+      return;
+    }
+    bubbleText.textContent = clean;
+    if (showPerm) permBtn.classList.add("visible");
+    else permBtn.classList.remove("visible");
+    bubbleWrap.classList.add("visible");
+    if (bubbleTimer) clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(function () {
+      bubbleWrap.classList.remove("visible");
+    }, durationMs || 7500);
+  };
+
+  window.magiSetWalking = function (walking, dirX) {
+    state.walking = !!walking;
+    state.walkDirX = Number(dirX) || 0;
+  };
+
+  window.magiSyncControls = function (speakEnabled, roamingEnabled) {
+    btnSpeak.classList.toggle("active", !!speakEnabled);
+    btnSpeak.textContent = speakEnabled ? "🔊" : "🔇";
+    btnRoam.classList.toggle("active", !!roamingEnabled);
+  };
+
+  window.magiSwitchModel = function (modelType) {
+    state.modelType = modelType || "zayn";
+  };
+
+  updateVisualState();
+  updateStatusPill();
+})();
+</script>
+</body>
+</html>

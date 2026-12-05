@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "magi-shared"
+version = "0.1.0"
+description = "Shared WebSocket protocol, tool specifications, and safety policies for Magi."
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["magi_shared*"]

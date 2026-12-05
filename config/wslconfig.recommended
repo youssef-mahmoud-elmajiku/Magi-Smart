@@ -1,0 +1,9 @@
+# Recommended WSL2 config for 16 GB RAM + NVIDIA Quadro M1000M (2 GB VRAM)
+# Copy to: C:\Users\<YourUsername>\.wslconfig and run `wsl --shutdown`
+
+[wsl2]
+memory=7GB
+swap=4GB
+processors=4
+localhostForwarding=true
+nestedVirtualization=false

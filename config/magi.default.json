@@ -1,0 +1,68 @@
+{
+  "app": {
+    "name": "Zayn",
+    "language": "ar",
+    "hotkey_overlay": "ctrl+alt+m",
+    "hotkey_voice": "ctrl+alt+v",
+    "emergency_kill_enabled": true
+  },
+  "identity": {
+    "name_ar": "زين",
+    "name_en": "Zayn",
+    "creator_ar": "يوسف محمود (ELMajiku Code)",
+    "creator_en": "Youssef Mahemoud (ELMajiku Code)"
+  },
+  "ui": {
+    "show_avatar_3d": true,
+    "avatar_model": "zayn",
+    "avatar_size": 360,
+    "show_overlay_on_startup": false
+  },
+  "bridge": {
+    "host": "127.0.0.1",
+    "port": 8765,
+    "wsl_distro": "Ubuntu",
+    "auto_start_wsl": true,
+    "project_wsl_path": "/mnt/e/pro/smart",
+    "reconnect_interval_sec": 2.0
+  },
+  "llm": {
+    "mode": "local",
+    "ollama_url": "http://127.0.0.1:11434",
+    "text_model": "qwen2.5:3b",
+    "vision_model": "moondream:latest",
+    "num_ctx": 1536,
+    "num_predict": 200,
+    "keep_alive": "2m",
+    "cloud_fallback": {
+      "enabled": false,
+      "provider": "openai_compatible",
+      "base_url": "https://api.groq.com/openai/v1",
+      "model": "llama-3.3-70b-versatile",
+      "api_key_env": "MAGI_CLOUD_API_KEY"
+    },
+    "max_agent_steps": 6,
+    "temperature": 0.2
+  },
+  "voice": {
+    "stt_model": "base",
+    "stt_compute_type": "int8",
+    "stt_language": "ar",
+    "hands_free": true,
+    "tts_engine": "edge",
+    "piper_ar_model": "~/.local/share/magi/voices/ar_JO-kareem-medium.onnx",
+    "piper_en_model": "~/.local/share/magi/voices/en_US-lessac-medium.onnx",
+    "edge_tts_ar_voice": "ar-EG-ShakirNeural",
+    "edge_tts_en_voice": "en-US-AndrewNeural",
+    "speak_responses": true
+  },
+  "safety": {
+    "confirm_medium": false,
+    "confirm_critical": true,
+    "recycle_bin_by_default": true,
+    "allowed_write_roots": []
+  },
+  "memory": {
+    "db_path": "~/.local/share/magi/magi_memory.db"
+  }
+}
